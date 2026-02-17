@@ -1,0 +1,170 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+-- --- SETTINGS & GLOBALS ---
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local Flags = {
+    Aimbot = false,
+    ESP = false,
+    Noclip = false,
+    InfJump = false,
+    Fov = 150,
+    NoRecoil = false,
+    NoSpread = false,
+    RapidFire = false,
+    KillAll = false
+}
+
+local fovCircle = Drawing.new("Circle")
+fovCircle.Thickness = 2
+fovCircle.NumSides = 64
+fovCircle.Visible = false
+
+-- --- GUN MOD LOGIC ---
+local function applyGunMods()
+    local modules = ReplicatedStorage:FindFirstChild("Modules") or ReplicatedStorage:FindFirstChild("Weapons")
+    if modules then
+        for _, weapon in pairs(modules:GetDescendants()) do
+            if weapon:IsA("ModuleScript") then
+                pcall(function()
+                    local mod = require(weapon)
+                    if type(mod) == "table" then
+                        if Flags.NoRecoil and mod.Recoil ~= nil then mod.Recoil = 0 end
+                        if Flags.NoSpread and mod.Spread ~= nil then mod.Spread = 0 end
+                        if Flags.RapidFire and mod.FireRate ~= nil then mod.FireRate = 0.05 end
+                    end
+                end)
+            end
+        end
+    end
+end
+
+-- --- KILL ALL LOGIC ---
+-- Note: Arsenal's remotes change frequently. This targets the standard damage remote.
+local function fireKillAll()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Team ~= LocalPlayer.Team and p.Character and p.Character:FindFirstChild("Head") then
+            pcall(function()
+                local args = {
+                    [1] = p.Character.Head,
+                    [2] = p.Character.Head.Position,
+                    [3] = "Fire" -- This is a common Arsenal remote argument
+                }
+                -- Firing the damage event directly to the server
+                ReplicatedStorage.Events.HitPart:FireServer(unpack(args))
+            end)
+        end
+    end
+end
+
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(1.5)
+    applyGunMods()
+end)
+
+-- --- UTILS ---
+local function getClosestPlayer()
+    local target, closest = nil, Flags.Fov
+    local mPos = UserInputService:GetMouseLocation()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Team ~= LocalPlayer.Team and p.Character and p.Character:FindFirstChild("Head") then
+            local pos, vis = Camera:WorldToViewportPoint(p.Character.Head.Position)
+            if vis then
+                local mag = (Vector2.new(pos.X, pos.Y) - mPos).Magnitude
+                if mag < closest then
+                    closest = mag
+                    target = p.Character.Head
+                end
+            end
+        end
+    end
+    return target
+end
+
+-- --- WINDOW SETUP ---
+local Window = Rayfield:CreateWindow({
+    Name = "Arsenal | Glitch Systems",
+    LoadingTitle = "Fuck me FUCKING RAW RIGHT NOW-",
+    LoadingSubtitle = "by Glitch",
+    KeySystem = true,
+    KeySettings = {
+        Title = "Key System",
+        Subtitle = "Key in Link-Hub",
+        Note = "The key link is: https://link-hub.net/3007438/vSkuDagf3flQ",
+        FileName = "ArsenalKey",
+        SaveKey = true,
+        Key = {"SubtoButtershotonYT"}
+    }
+})
+
+local MainTab = Window:CreateTab("Combat", 4483362458)
+local GunTab = Window:CreateTab("Weaponry", 4483345998)
+local BlatantTab = Window:CreateTab("Blatant", 4483362458)
+local MiscTab = Window:CreateTab("Misc", 4483345998)
+
+-- --- TABS ---
+MainTab:CreateToggle({
+    Name = "Silent Aim (Head)",
+    CurrentValue = false,
+    Callback = function(Value) Flags.Aimbot = Value end,
+})
+
+GunTab:CreateToggle({
+    Name = "No Recoil",
+    CurrentValue = false,
+    Callback = function(Value) Flags.NoRecoil = Value; applyGunMods() end,
+})
+
+GunTab:CreateToggle({
+    Name = "No Spread",
+    CurrentValue = false,
+    Callback = function(Value) Flags.NoSpread = Value; applyGunMods() end,
+})
+
+BlatantTab:CreateToggle({
+    Name = "Kill All Loop",
+    CurrentValue = false,
+    Callback = function(Value) Flags.KillAll = Value end,
+})
+
+BlatantTab:CreateButton({
+    Name = "Kill All Once",
+    Callback = function() fireKillAll() end,
+})
+
+MiscTab:CreateToggle({
+    Name = "Noclip",
+    CurrentValue = false,
+    Callback = function(Value) Flags.Noclip = Value end,
+})
+
+-- --- LOOPS ---
+RunService.RenderStepped:Connect(function()
+    fovCircle.Visible = Flags.Aimbot
+    fovCircle.Radius = Flags.Fov
+    fovCircle.Position = UserInputService:GetMouseLocation()
+
+    if Flags.Aimbot then
+        local target = getClosestPlayer()
+        if target then Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, target.Position) end
+    end
+    
+    -- Kill All Loop logic
+    if Flags.KillAll then
+        fireKillAll()
+        task.wait(0.1) -- Small delay to prevent game crashing
+    end
+end)
+
+RunService.Stepped:Connect(function()
+    if Flags.Noclip and LocalPlayer.Character then
+        for _, v in pairs(LocalPlayer.Character:GetDescendants()) do
+            if v:IsA("BasePart") then v.CanCollide = false end
+        end
+    end
+end)
